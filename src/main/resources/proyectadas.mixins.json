@@ -1,0 +1,7 @@
+{
+  "required": true,
+  "package": "com.proyectadas.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": ["ModeloMixin", "FovMixin"],
+  "injectors": { "defaultRequire": 1 }
+}
