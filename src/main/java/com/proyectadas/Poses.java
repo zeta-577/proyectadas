@@ -32,6 +32,14 @@ public class Poses {
                 mezclar(m.leftArm, 0.3f, 0, -0.35f, k);
                 m.head.zRot = Mth.sin(edad * 2.7f) * 0.03f;
             }
+            case ULTRA -> {
+                float tiembla = Mth.sin(edad * 3.6f) * 0.05f;
+                mezclar(m.rightArm, 0.45f + tiembla, 0, 0.9f, k);
+                mezclar(m.leftArm, 0.45f - tiembla, 0, -0.9f, k);
+                mezclar(m.rightLeg, 0, 0, 0.25f, k);
+                mezclar(m.leftLeg, 0, 0, -0.25f, k);
+                m.head.zRot = tiembla;
+            }
             case SIGMA -> {
                 mezclar(m.rightArm, -0.9f, -0.75f, 0, k);
                 mezclar(m.leftArm, -0.75f, 0.75f, 0, k);
@@ -81,6 +89,8 @@ public class Poses {
             case LASER, SIGMA -> 1 - 0.25f * k;
             case FURIA -> 1 + 0.08f * k + Mth.sin(ProyectadasCliente.ahora() * 2.5f) * 0.025f;
             case VACIO -> 1 + 0.15f * k;
+            case ULTRA -> ProyectadasCliente.ahora() - e.inicio < 40
+                    ? 1 - 0.3f * k : 1.2f + Mth.sin(ProyectadasCliente.ahora() * 2.8f) * 0.03f;
             default -> 1 - 0.1f * k;
         };
     }

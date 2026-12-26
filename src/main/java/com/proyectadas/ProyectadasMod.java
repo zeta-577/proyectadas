@@ -64,7 +64,6 @@ public class ProyectadasMod implements ModInitializer {
     }
 
     private static final Map<UUID, Activa> ACTIVAS = new HashMap<>();
-    private static final Map<UUID, Long> ESPERA = new HashMap<>();
 
     @Override
     public void onInitialize() {
@@ -74,7 +73,7 @@ public class ProyectadasMod implements ModInitializer {
         particula("estrella", ESTRELLA);
         particula("sombra", SOMBRA);
         for (String n : new String[]{"triste", "carga", "laser", "impacto", "sigma", "furia", "amor",
-                "vacio", "consuelo", "clic"}) {
+                "vacio", "consuelo", "clic", "mega"}) {
             SoundEvent s = SoundEvent.createVariableRangeEvent(id(n));
             SONIDOS.put(n, Registry.register(BuiltInRegistries.SOUND_EVENT, id(n), s));
         }
@@ -96,7 +95,6 @@ public class ProyectadasMod implements ModInitializer {
         ServerPlayConnectionEvents.DISCONNECT.register((h, server) -> ACTIVAS.remove(h.getPlayer().getUUID()));
         ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
             ACTIVAS.clear();
-            ESPERA.clear();
         });
         EntityTrackingEvents.START_TRACKING.register((entidad, quien) -> {
             Activa a = ACTIVAS.get(entidad.getUUID());
@@ -106,7 +104,10 @@ public class ProyectadasMod implements ModInitializer {
         });
         // Un golpe corta la proyectada
         ServerLivingEntityEvents.ALLOW_DAMAGE.register((entidad, fuente, cantidad) -> {
-            if (entidad instanceof ServerPlayer p) terminar(p);
+            if (entidad instanceof ServerPlayer p) {
+                Activa a = ACTIVAS.get(p.getUUID());
+                if (a != null && a.tipo != Tipo.ULTRA) terminar(p);
+            }
             return true;
         });
         // Consolar a un amigo triste
@@ -146,12 +147,12 @@ public class ProyectadasMod implements ModInitializer {
     }
 
     private static void empezar(ServerPlayer p, Tipo tipo) {
-        if (p.isSpectator() || p.isPassenger() || p.isSleeping() || ACTIVAS.containsKey(p.getUUID())) return;
-        long ahora = p.server.getTickCount();
-        if (tipo == Tipo.LASER && ahora < ESPERA.getOrDefault(p.getUUID(), 0L)) {
-            p.displayClientMessage(Component.literal("Los ojos se están recargando..."), true);
-            return;
+        Activa actual = ACTIVAS.get(p.getUUID());
+        if (tipo == Tipo.ULTRA && actual != null && actual.tipo != Tipo.ULTRA) {
+            terminar(p);
+            actual = null;
         }
+        if (p.isSpectator() || p.isPassenger() || p.isSleeping() || actual != null) return;
         Activa a = new Activa();
         a.tipo = tipo;
         a.inicio = p.position();
@@ -164,7 +165,8 @@ public class ProyectadasMod implements ModInitializer {
                         p.getName().getString() + " se está proyectando: " + a.frase));
             }
         }
-        if (tipo == Tipo.FURIA) onda(p);
+        estallido(p, tipo);
+        if (tipo == Tipo.FURIA || tipo == Tipo.ULTRA) onda(p);
     }
 
     private static String elegirFrase(ServerPlayer p, Tipo tipo) {
@@ -184,7 +186,7 @@ public class ProyectadasMod implements ModInitializer {
         a.ticks++;
         ServerLevel level = p.serverLevel();
         boolean seMovio = a.tipo == Tipo.TRISTE && p.position().distanceToSqr(a.inicio) > 0.3;
-        int maximo = a.tipo == Tipo.LASER ? 100 : a.tipo == Tipo.TRISTE ? 1200 : 240;
+        int maximo = a.tipo == Tipo.ULTRA ? 130 : a.tipo == Tipo.LASER ? Integer.MAX_VALUE : a.tipo == Tipo.TRISTE ? 1200 : 240;
         if (!p.isAlive() || p.isSpectator() || seMovio || a.ticks > maximo) {
             terminar(p);
             return;
@@ -195,6 +197,12 @@ public class ProyectadasMod implements ModInitializer {
             }
             case LASER -> {
                 if (a.ticks > 12) laser(p, a);
+            }
+            case ULTRA -> {
+                particulas(level, ESTRELLA, p.getX(), p.getY() + 1, p.getZ(), 6, 1.6);
+                particulas(level, SOMBRA, p.getX(), p.getY() + 0.3, p.getZ(), 3, 1.4);
+                if (a.ticks < 40 && a.ticks % 10 == 0) onda(p);
+                if (a.ticks >= 40) megaLaser(p, a);
             }
             case SIGMA -> {
                 if (a.ticks % 4 == 0) particulas(level, ESTRELLA, p.getX(), p.getY() + 1, p.getZ(), 2, 0.7);
@@ -213,6 +221,55 @@ public class ProyectadasMod implements ModInitializer {
                     p.addEffect(new MobEffectInstance(MobEffects.LEVITATION, 3, 0, false, false, false));
                 }
             }
+        }
+    }
+
+    // Explosión de partículas y rayos decorativos (no dañan ni queman)
+    private static void estallido(ServerPlayer p, Tipo tipo) {
+        ServerLevel level = p.serverLevel();
+        SimpleParticleType chispa = switch (tipo) {
+            case TRISTE -> LAGRIMA;
+            case AMOR -> CORAZON;
+            case FURIA, LASER -> BRASA;
+            case SIGMA, ULTRA -> ESTRELLA;
+            case VACIO -> SOMBRA;
+        };
+        level.sendParticles(chispa, p.getX(), p.getY() + 1, p.getZ(), 60, 1.2, 1, 1.2, 0.15);
+        level.sendParticles(ParticleTypes.END_ROD, p.getX(), p.getY() + 1, p.getZ(), 30, 0.2, 0.2, 0.2, 0.25);
+        if (tipo == Tipo.FURIA || tipo == Tipo.ULTRA || tipo == Tipo.LASER) {
+            var rayo = net.minecraft.world.entity.EntityType.LIGHTNING_BOLT.create(level);
+            if (rayo != null) {
+                rayo.moveTo(p.position());
+                rayo.setVisualOnly(true);
+                level.addFreshEntity(rayo);
+            }
+        }
+    }
+
+    // Rayo gigante: alcanza 60 bloques y 2,5 de radio
+    private static void megaLaser(ServerPlayer p, Activa a) {
+        ServerLevel level = p.serverLevel();
+        Vec3 desde = p.getEyePosition();
+        Vec3 dir = p.getLookAngle();
+        HitResult bloque = level.clip(new ClipContext(desde, desde.add(dir.scale(60)),
+                ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, p));
+        Vec3 fin = bloque.getLocation();
+        double largo = fin.distanceTo(desde);
+        level.sendParticles(ParticleTypes.EXPLOSION, fin.x, fin.y, fin.z, 1, 0.8, 0.8, 0.8, 0);
+        level.sendParticles(ParticleTypes.ELECTRIC_SPARK, fin.x, fin.y, fin.z, 20, 1, 1, 1, 0.6);
+        if (a.ticks % 4 != 0) return;
+        level.playSound(null, fin.x, fin.y, fin.z, SONIDOS.get("impacto"), SoundSource.PLAYERS, 1.5f, 0.6f);
+        for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class,
+                p.getBoundingBox().expandTowards(dir.scale(largo)).inflate(3), e -> e != p && e.isAlive())) {
+            Vec3 hacia = e.getBoundingBox().getCenter().subtract(desde);
+            double avance = hacia.dot(dir);
+            if (avance < 0 || avance > largo + 1 || hacia.subtract(dir.scale(avance)).length() > 2.5) continue;
+            if (!(e instanceof Player)) {
+                e.hurt(level.damageSources().playerAttack(p), 12f);
+                e.igniteForSeconds(4);
+            }
+            e.push(dir.x * 0.8, 0.25, dir.z * 0.8);
+            e.hurtMarked = true;
         }
     }
 
@@ -268,7 +325,6 @@ public class ProyectadasMod implements ModInitializer {
     static void terminar(ServerPlayer p) {
         Activa a = ACTIVAS.remove(p.getUUID());
         if (a == null) return;
-        if (a.tipo == Tipo.LASER) ESPERA.put(p.getUUID(), (long) p.server.getTickCount() + 80 + a.ticks);
         avisar(p, -1, "");
     }
 

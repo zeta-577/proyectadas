@@ -58,6 +58,7 @@ public class ProyectadasCliente implements ClientModInitializer {
         particula(ProyectadasMod.SOMBRA, 0.015f, 0.17f);
 
         KeyMapping usar = tecla("key.proyectadas.usar", GLFW.GLFW_KEY_R);
+        KeyMapping ultra = tecla("key.proyectadas.ultra", GLFW.GLFW_KEY_V);
         KeyMapping rueda = tecla("key.proyectadas.rueda", GLFW.GLFW_KEY_G);
 
         ClientPlayNetworking.registerGlobalReceiver(Red.Estado.ID, (dato, ctx) -> recibir(ctx.client(), dato));
@@ -73,6 +74,10 @@ public class ProyectadasCliente implements ClientModInitializer {
                 if (mc.screen == null) mc.setScreen(new Rueda());
             }
             Estado mio = ESTADOS.get(mc.player.getId());
+            while (ultra.consumeClick()) {
+                sostenida = false;
+                ClientPlayNetworking.send(new Red.Pedido(Tipo.ULTRA.ordinal()));
+            }
             while (usar.consumeClick()) {
                 if (mio != null) {
                     ClientPlayNetworking.send(new Red.Pedido(-1));
@@ -98,14 +103,19 @@ public class ProyectadasCliente implements ClientModInitializer {
             Minecraft mc = Minecraft.getInstance();
             if (mc.player == null || !mc.options.getCameraType().isFirstPerson()) return;
             Estado e = ESTADOS.get(mc.player.getId());
-            if (e == null || e.tipo != Tipo.LASER || ahora() - e.inicio < 12
+            if (e == null || !disparando(e)
                     || ctx.matrixStack() == null || ctx.consumers() == null) return;
             PoseStack pose = ctx.matrixStack();
             pose.pushPose();
             pose.mulPose(Axis.YP.rotationDegrees(-ctx.camera().getYRot()));
             pose.mulPose(Axis.XP.rotationDegrees(ctx.camera().getXRot()));
             Pintor p = new Pintor(pose, ctx.consumers(), 0xF000F0);
-            float fin = largo(mc.player) * 16;
+            float fin = largo(mc.player, e.tipo == Tipo.ULTRA ? 60 : 30) * 16;
+            if (e.tipo == Tipo.ULTRA) {
+                Escenas.megaRayo(p, 0, -18, 14, fin, ahora());
+                pose.popPose();
+                return;
+            }
             // Aquí Z positiva es hacia adelante
             for (int s = -1; s <= 1; s += 2) {
                 p.luz(s * 3 - 0.2f, -3.4f, 8, 0.4f, 0.4f, fin - 8, 0xffffff);
@@ -150,8 +160,9 @@ public class ProyectadasCliente implements ClientModInitializer {
             case FURIA -> "furia";
             case AMOR -> "amor";
             case VACIO -> "vacio";
+            case ULTRA -> "mega";
         };
-        if (e.tipo == Tipo.LASER) {
+        if (e.tipo == Tipo.LASER || e.tipo == Tipo.ULTRA) {
             mc.level.playLocalSound(quien.getX(), quien.getEyeY(), quien.getZ(),
                     ProyectadasMod.SONIDOS.get("carga"), net.minecraft.sounds.SoundSource.PLAYERS, 1f, 1.4f, false);
         }
@@ -159,14 +170,20 @@ public class ProyectadasCliente implements ClientModInitializer {
         // Cambia a vista frontal para verte bien (el láser se queda en primera persona)
         if (mio && e.tipo != Tipo.LASER && mc.options.getCameraType().isFirstPerson()) {
             camaraAntes = mc.options.getCameraType();
-            mc.options.setCameraType(CameraType.THIRD_PERSON_FRONT);
+            mc.options.setCameraType(e.tipo == Tipo.ULTRA
+                    ? CameraType.THIRD_PERSON_BACK : CameraType.THIRD_PERSON_FRONT);
         }
     }
 
-    static float largo(Entity quien) {
+    static boolean disparando(Estado e) {
+        float t = ahora() - e.inicio;
+        return e.tipo == Tipo.LASER && t > 12 || e.tipo == Tipo.ULTRA && t > 40;
+    }
+
+    static float largo(Entity quien, double alcance) {
         float parcial = Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(false);
         Vec3 desde = quien.getEyePosition(parcial);
-        Vec3 hasta = desde.add(quien.getViewVector(parcial).scale(30));
+        Vec3 hasta = desde.add(quien.getViewVector(parcial).scale(alcance));
         HitResult golpe = quien.level().clip(new ClipContext(desde, hasta,
                 ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, quien));
         return (float) golpe.getLocation().distanceTo(desde);
@@ -228,7 +245,7 @@ public class ProyectadasCliente implements ClientModInitializer {
 
             pose.pushPose();
             getParentModel().head.translateAndRotate(pose);
-            float largo = e.tipo == Tipo.LASER && t > 12 ? ProyectadasCliente.largo(jugador) : 0;
+            float largo = disparando(e) ? ProyectadasCliente.largo(jugador, e.tipo == Tipo.ULTRA ? 60 : 30) : 0;
             Escenas.cabeza(p, e.tipo, t, largo);
             pose.popPose();
 

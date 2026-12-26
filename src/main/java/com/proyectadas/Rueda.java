@@ -29,7 +29,7 @@ public class Rueda extends Screen {
         g.drawCenteredString(font, title, cx, 16, 0xFFFFFF);
 
         int nuevo = -1;
-        Tipo[] tipos = Tipo.values();
+        Tipo[] tipos = java.util.Arrays.copyOf(Tipo.values(), Tipo.ULTRA.ordinal());
         for (int i = 0; i < tipos.length; i++) {
             float a = -Mth.HALF_PI + i * Mth.TWO_PI / tipos.length;
             int x = cx + (int) (Mth.cos(a) * radio);

@@ -57,6 +57,17 @@ public class Escenas {
                 float e = 1 + Math.max(0, Mth.sin(t * 0.6f)) * 0.35f;
                 for (int s = -1; s <= 1; s += 2) corazon(p, s * 2, -4, -4.9f, 0.5f * e, true);
             }
+            case ULTRA -> {
+                for (int s = -1; s <= 1; s += 2) {
+                    p.luz(s * 2 - 1.2f, -4.8f, -4.5f, 2.4f, 1.6f, 0.4f, 0xffffff);
+                    p.luz(s * 2 - 5, -4.2f, -4.8f, 10, 0.4f, 0.2f, 0x40e8ff);
+                }
+                if (largo > 0) {
+                    megaRayo(p, 0, -4, -7, -largo * 16, t);
+                } else {
+                    esfera(p, 0, -4, -12, 1 + Math.min(t, 40) / 7f, t);
+                }
+            }
             case VACIO -> {
                 for (int s = -1; s <= 1; s += 2) {
                     p.luz(s * 2 - 1, -4.5f, -4.4f, 2, 1.4f, 0.3f, 0xd8c0ff);
@@ -67,7 +78,18 @@ public class Escenas {
 
     // Piezas alrededor del cuerpo
     static void entorno(Pintor p, Tipo tipo, float t) {
+        epico(p, tipo, t);
         switch (tipo) {
+            case ULTRA -> {
+                for (int i = 0; i < 3; i++) anillo(p, 23 - (t * 1.2f + i * 14) % 42, 14, t * 0.2f + i, 28, 0x40e8ff);
+                for (int i = 0; i < 18; i++) {
+                    float alto = 14 + 14 * Math.abs(Mth.sin(t * 0.4f + i * 1.3f));
+                    orbitar(p, i * Mth.TWO_PI / 18 - t * 0.04f, 11 + i % 3, 24);
+                    p.luz(-1, -alto, -0.4f, 2, alto, 0.8f, i % 2 == 0 ? 0x2080ff : 0x40e8ff);
+                    p.luz(-0.4f, -alto - 5, -0.2f, 0.8f, 5, 0.4f, 0xffffff);
+                    p.cerrar();
+                }
+            }
             case TRISTE -> {
                 nube(p, t);
                 orbitar(p, t * 0.03f, 13, 10);
@@ -118,6 +140,111 @@ public class Escenas {
                 anillo(p, 8, 16, -t * 0.04f, 36, 0x5030c0);
             }
         }
+    }
+
+    // Destello de entrada, círculo mágico en el suelo y extras propios
+    private static void epico(Pintor p, Tipo tipo, float t) {
+        int c = tipo.color;
+        if (t < 24) {
+            anillo(p, 23, 4 + t * 2.2f, t * 0.1f, 40, 0xffffff);
+            anillo(p, 22, 2 + t * 1.6f, -t * 0.1f, 32, c);
+            float g = 9 * (1 - t / 24);
+            p.luz(-g / 2, -90, -g / 2, g, 114, g, c);
+        }
+        anillo(p, 23.7f, 17, t * 0.05f, 36, c);
+        anillo(p, 23.7f, 8, -t * 0.09f, 20, c);
+        for (int i = 0; i < 8; i++) {
+            orbitar(p, t * 0.05f + i * Mth.TWO_PI / 8, 12.5f, 23.7f);
+            p.luz(-0.3f, -0.2f, -4, 0.6f, 0.4f, 8, c);
+            p.cerrar();
+        }
+        // Aureola de cuchillas detrás de la espalda
+        if (tipo == Tipo.SIGMA || tipo == Tipo.ULTRA || tipo == Tipo.LASER) {
+            p.abrir(0, -2, 7);
+            p.girarZ(t * 0.04f);
+            for (int i = 0; i < 12; i++) {
+                p.girarZ(Mth.TWO_PI / 12);
+                float largo = 8 + (i % 2) * 6 + Mth.sin(t * 0.3f + i) * 2;
+                p.luz(-0.5f, -12 - largo, 0, 1, largo, 0.5f, c);
+                p.luz(-1.2f, -12, 0, 2.4f, 2, 0.6f, 0xffffff);
+            }
+            p.cerrar();
+        }
+        if (tipo == Tipo.AMOR) {
+            corazon(p, 0, -3, 9, 3 + Math.max(0, Mth.sin(t * 0.4f)) * 0.5f, true);
+        }
+        if (tipo == Tipo.VACIO) {
+            p.abrir(0, -8, 10);
+            p.caja(-7, -7, 0, 14, 14, 0.5f, 0x05020c);
+            for (int i = 0; i < 36; i++) {
+                p.abrir(0, 0, 0);
+                p.girarZ(i * Mth.TWO_PI / 36 + t * 0.12f);
+                p.luz(-0.8f, -11 - i % 3, -0.5f, 1.6f, 3, 0.6f, i % 2 == 0 ? 0xc080ff : 0x6030d0);
+                p.cerrar();
+            }
+            p.cerrar();
+        }
+        // Piedras que levitan y relámpagos
+        if (tipo == Tipo.FURIA || tipo == Tipo.ULTRA) {
+            for (int i = 0; i < 10; i++) {
+                float sube = (t * 0.7f + i * 9) % 40;
+                orbitar(p, i * 0.9f, 15 + i % 4 * 3, 23 - sube);
+                p.girarX(t * 0.1f + i);
+                p.caja(-1.4f, -1.2f, -1.3f, 2.8f, 2.4f, 2.6f, 0x5a4a42);
+                p.cerrar();
+                if ((int) (t / 3 + i) % 5 == 0) {
+                    orbitar(p, i * 1.7f + t, 13, 4);
+                    for (int k = 0; k < 5; k++) p.luz(k % 2 * 2 - 1, -14 + k * 5, 0, 0.6f, 5.5f, 0.6f, 0xffffff);
+                    p.cerrar();
+                }
+            }
+        }
+        // Columnas de luz de la tristeza
+        if (tipo == Tipo.TRISTE) {
+            for (int i = 0; i < 6; i++) {
+                orbitar(p, i * Mth.TWO_PI / 6 - t * 0.01f, 18, 23);
+                float alto = 20 + 6 * Mth.sin(t * 0.05f + i);
+                p.luz(-0.2f, -alto, -0.2f, 0.4f, alto, 0.4f, 0x4f7fd0);
+                p.cerrar();
+            }
+        }
+    }
+
+    // Esfera de energía que se carga delante de la cara
+    private static void esfera(Pintor p, float x, float y, float z, float r, float t) {
+        p.abrir(x, y, z);
+        p.girarZ(t * 0.3f);
+        p.luz(-r / 2, -r / 2, -r / 2, r, r, r, 0xffffff);
+        for (int i = 0; i < 3; i++) {
+            p.girarX(0.6f);
+            p.girarY(0.6f + t * 0.1f);
+            float l = r * 1.3f;
+            p.luz(-l / 2, -l / 2, -l / 2, l, l, l, 0x2080ff);
+        }
+        p.cerrar();
+    }
+
+    static void megaRayo(Pintor p, float x, float y, float z0, float largo, float t) {
+        // z0 es el inicio; "largo" es el final y puede ser negativo (hacia el frente del modelo)
+        float signo = largo < 0 ? -1 : 1;
+        float total = Math.abs(largo - z0);
+        float inicio = signo < 0 ? z0 - total : z0;
+        float g = 1 + Mth.sin(t * 2.4f) * 0.1f;
+        p.luz(x - 7 * g, y - 7 * g, inicio, 14 * g, 14 * g, total, 0xffffff);
+        p.luz(x - 12 * g, y - 1.5f, inicio, 24 * g, 3, total, 0x40e8ff);
+        p.luz(x - 1.5f, y - 12 * g, inicio, 3, 24 * g, total, 0x40e8ff);
+        for (int i = 0; i < 24; i++) {
+            float d = (i * 34 + t * 18) % Math.max(34, total);
+            float z = z0 + signo * d;
+            p.abrir(x, y, z);
+            p.girarZ(t * 0.4f + i);
+            for (int k = 0; k < 4; k++) {
+                p.girarZ(Mth.HALF_PI);
+                p.luz(-6, -18 - i % 3, -1, 12, 2.5f, 2, i % 2 == 0 ? 0x2080ff : 0x80ffff);
+            }
+            p.cerrar();
+        }
+        esfera(p, x, y, z0, 17 * g, t);
     }
 
     // Rayo doble: núcleo blanco, envoltura roja y chispas en espiral
